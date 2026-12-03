@@ -77,10 +77,20 @@ vim.keymap.set('n', '<X2Mouse>', '<C-I>', { noremap = true, silent = true })
 -- Rex: floating pane running `go test ./...` from the vim cwd.
 -- First press creates it; later presses queue a fresh run into it.
 vim.keymap.set('n', '<leader>T', function()
-  local sid = os.getenv('REX_SESSION')
   local bid = os.getenv('REX_BLOCK')
-  if not sid or not bid then
-    vim.notify('go-test: not inside a Rex pane (REX_SESSION/REX_BLOCK missing)', vim.log.levels.WARN)
+  if not bid then
+    vim.notify('go-test: not inside a Rex pane (REX_BLOCK missing)', vim.log.levels.WARN)
+    return
+  end
+  -- Newer Rex sets only REX_BLOCK; ask it for the block's session.
+  local sid = os.getenv('REX_SESSION')
+  if not sid then
+    local out = vim.system({ 'rex', 'block', 'inspect', bid, '--json' }, { text = true }):wait()
+    local ok, info = pcall(vim.json.decode, out.stdout or '')
+    sid = ok and type(info) == 'table' and info.session_id or nil
+  end
+  if not sid then
+    vim.notify('go-test: cannot find the Rex session of this pane', vim.log.levels.WARN)
     return
   end
   vim.system({ 'rex', 'do', '-s', sid, 'go_test', '--args',
